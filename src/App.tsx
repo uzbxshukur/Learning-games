@@ -34,7 +34,8 @@ import {
   Info,
   ArrowLeft,
   Settings,
-  Share2
+  Share2,
+  Bell
 } from "lucide-react";
 
 import {
@@ -56,6 +57,11 @@ import {
   GameSummary,
   WordStormResult
 } from "./types";
+
+import { GameArena } from "./components/GameArena";
+import { GameWorld } from "./components/GameWorld";
+import { AchievementsView } from "./components/AchievementsView";
+import { SettingsView } from "./components/SettingsView";
 
 function SeasonalDecorations({ currTheme }: { currTheme: any }) {
   if (!currTheme || !currTheme.showDecorations || !currTheme.season) return null;
@@ -215,9 +221,12 @@ function SeasonalDecorations({ currTheme }: { currTheme: any }) {
 
 export default function App() {
   // Navigation State
-  // 'games' | 'dashboard' | 'about' | 'privacy' | 'contact' | 'active-game'
+  // 'games' | 'world' | 'achievements' | 'settings' | 'active-game'
   const [activeTab, setActiveTab] = useState<string>("games");
+  const [settingsSubTab, setSettingsSubTab] = useState<string>("personalization");
   const [activeGameId, setActiveGameId] = useState<string | null>(null);
+
+  const today = new Date().toISOString().split("T")[0];
 
   // Player Stats State (persisted in localStorage)
   const [playerStats, setPlayerStats] = useState<UserStats>(() => {
@@ -226,9 +235,15 @@ export default function App() {
       try {
         const parsed = JSON.parse(saved);
         if (parsed && typeof parsed === "object") {
+          const lastMissionDate = parsed.lastMissionDate || today;
+          const isSameDay = lastMissionDate === today;
           return {
             ...parsed,
-            streakFreezes: parsed.streakFreezes !== undefined ? parsed.streakFreezes : 1
+            streakFreezes: parsed.streakFreezes !== undefined ? parsed.streakFreezes : 1,
+            coins: parsed.coins !== undefined ? parsed.coins : 250,
+            claimedMissions: isSameDay ? (parsed.claimedMissions || []) : [],
+            lastMissionDate: today,
+            claimedRankRewards: parsed.claimedRankRewards || []
           };
         }
       } catch (e) {
@@ -238,8 +253,9 @@ export default function App() {
     // Default stats with realistic starter values so dashboard is instantly beautiful and engaging
     return {
       points: 250,
+      coins: 250,
       streak: 3, // Starter streak for immediate 🔥 pulse styling
-      lastPlayedDate: new Date().toISOString().split("T")[0],
+      lastPlayedDate: today,
       badges: ["first_steps"],
       skills: {
         spelling: 85,
@@ -253,7 +269,10 @@ export default function App() {
       },
       totalGamesCompleted: 4,
       timeSpentHours: 1.5,
-      streakFreezes: 1
+      streakFreezes: 1,
+      claimedMissions: [],
+      lastMissionDate: today,
+      claimedRankRewards: []
     };
   });
 
@@ -261,6 +280,34 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem("learning_games_player_stats", JSON.stringify(playerStats));
   }, [playerStats]);
+
+  const handleResetData = () => {
+    const defaultStats: UserStats = {
+      points: 0,
+      coins: 0,
+      streak: 0,
+      lastPlayedDate: today,
+      badges: [],
+      skills: {
+        spelling: 0,
+        grammar: 0,
+        vocabulary: 0,
+        wordOrder: 0,
+        errorDetection: 0,
+        pronunciation: 0,
+        topicVocabulary: 0,
+        deepVocabulary: 0
+      },
+      totalGamesCompleted: 0,
+      timeSpentHours: 0,
+      streakFreezes: 0,
+      claimedMissions: [],
+      lastMissionDate: today,
+      claimedRankRewards: []
+    };
+    setPlayerStats(defaultStats);
+    localStorage.setItem("learning_games_player_stats", JSON.stringify(defaultStats));
+  };
 
   // Alert state for Streak Freeze activation or streak loss
   const [streakFreezeAlert, setStreakFreezeAlert] = useState<{
@@ -337,202 +384,26 @@ export default function App() {
 
   // Dynamic Theme computation
   const currTheme = React.useMemo(() => {
-    const { timeTheming, seasonalTheming, decorativeElements, darkMode } = settings;
-    
-    // Default standard dark theme (Night / default)
-    const defaultDarkTheme = {
+    return {
       isLight: false,
       mode: "dark",
       time: "night",
-      season: "summer", // default season if none
-      bgClass: "bg-[#0a192f]",
-      bgHex: "#0a192f",
-      cardClass: "bg-[#112240]",
-      cardHex: "#112240",
-      borderClass: "border-[#1d2d44]",
-      borderHex: "#1d2d44",
-      primaryTextClass: "text-white",
-      primaryTextHex: "#ffffff",
-      secondaryTextClass: "text-[#8892b0]",
-      secondaryTextHex: "#8892b0",
-      accentClass: "text-[#ffd700]",
-      accentHex: "#ffd700",
-      borderColor: "#1d2d44",
-      showDecorations: decorativeElements && !darkMode
+      season: "summer",
+      bgClass: "bg-[#071426]",
+      bgHex: "#071426",
+      cardClass: "bg-[#0D1D38]",
+      cardHex: "#0D1D38",
+      borderClass: "border-[#122744]",
+      borderHex: "#122744",
+      primaryTextClass: "text-[#F5F7FA]",
+      primaryTextHex: "#F5F7FA",
+      secondaryTextClass: "text-[#8FA4C2]",
+      secondaryTextHex: "#8FA4C2",
+      accentClass: "text-[#FFD400]",
+      accentHex: "#FFD400",
+      borderColor: "#122744",
+      showDecorations: settings.decorativeElements
     };
-
-    if (darkMode) {
-      return { ...defaultDarkTheme, showDecorations: false };
-    }
-
-    let activeTime = "night";
-    let activeSeason = "summer"; // defaults to current month (July = Month 6)
-
-    // Detect current system month & hour
-    const now = new Date();
-    const month = now.getMonth(); // 0 = Jan, 11 = Dec
-    const hour = now.getHours();
-
-    if (month >= 2 && month <= 4) activeSeason = "spring";
-    else if (month >= 5 && month <= 7) activeSeason = "summer";
-    else if (month >= 8 && month <= 10) activeSeason = "autumn";
-    else activeSeason = "winter";
-
-    if (hour >= 6 && hour < 12) activeTime = "morning";
-    else if (hour >= 12 && hour < 18) activeTime = "afternoon";
-    else activeTime = "night";
-
-    // Build computed theme values
-    // Case 1: Both disabled -> standard dark
-    if (!timeTheming && !seasonalTheming) {
-      return defaultDarkTheme;
-    }
-
-    // Case 2: Time-based theming takes priority for base colors if active
-    if (timeTheming) {
-      if (activeTime === "morning") {
-        return {
-          isLight: true,
-          mode: "light",
-          time: "morning",
-          season: seasonalTheming ? activeSeason : "summer",
-          bgClass: "bg-[#fef3c7]",
-          bgHex: "#fef3c7",
-          cardClass: "bg-white",
-          cardHex: "#ffffff",
-          borderClass: "border-amber-200",
-          borderHex: "#fde68a",
-          primaryTextClass: "text-amber-950",
-          primaryTextHex: "#451a03",
-          secondaryTextClass: "text-amber-800",
-          secondaryTextHex: "#92400e",
-          accentClass: "text-amber-600",
-          accentHex: "#d97706",
-          borderColor: "#fde68a",
-          showDecorations: decorativeElements
-        };
-      } else if (activeTime === "afternoon") {
-        return {
-          isLight: true,
-          mode: "light",
-          time: "afternoon",
-          season: seasonalTheming ? activeSeason : "summer",
-          bgClass: "bg-[#eff6ff]",
-          bgHex: "#eff6ff",
-          cardClass: "bg-white",
-          cardHex: "#ffffff",
-          borderClass: "border-blue-200",
-          borderHex: "#bfdbfe",
-          primaryTextClass: "text-slate-900",
-          primaryTextHex: "#0f172a",
-          secondaryTextClass: "text-slate-600",
-          secondaryTextHex: "#475569",
-          accentClass: "text-blue-600",
-          accentHex: "#2563eb",
-          borderColor: "#bfdbfe",
-          showDecorations: decorativeElements
-        };
-      } else {
-        // Night
-        return {
-          ...defaultDarkTheme,
-          season: seasonalTheming ? activeSeason : "summer",
-          showDecorations: decorativeElements
-        };
-      }
-    }
-
-    // Case 3: Only Seasonal is enabled (Time is OFF)
-    if (seasonalTheming) {
-      if (activeSeason === "spring") {
-        return {
-          isLight: true,
-          mode: "light",
-          time: "",
-          season: "spring",
-          bgClass: "bg-[#f0fdf4]",
-          bgHex: "#f0fdf4",
-          cardClass: "bg-white",
-          cardHex: "#ffffff",
-          borderClass: "border-emerald-200",
-          borderHex: "#bbf7d0",
-          primaryTextClass: "text-emerald-950",
-          primaryTextHex: "#022c22",
-          secondaryTextClass: "text-emerald-800",
-          secondaryTextHex: "#065f46",
-          accentClass: "text-emerald-600",
-          accentHex: "#16a34a",
-          borderColor: "#bbf7d0",
-          showDecorations: decorativeElements
-        };
-      } else if (activeSeason === "summer") {
-        return {
-          isLight: true,
-          mode: "light",
-          time: "",
-          season: "summer",
-          bgClass: "bg-[#fef3c7]",
-          bgHex: "#fef3c7",
-          cardClass: "bg-white",
-          cardHex: "#ffffff",
-          borderClass: "border-amber-200",
-          borderHex: "#fde68a",
-          primaryTextClass: "text-amber-950",
-          primaryTextHex: "#451a03",
-          secondaryTextClass: "text-amber-800",
-          secondaryTextHex: "#92400e",
-          accentClass: "text-amber-600",
-          accentHex: "#d97706",
-          borderColor: "#fde68a",
-          showDecorations: decorativeElements
-        };
-      } else if (activeSeason === "autumn") {
-        return {
-          isLight: true,
-          mode: "light",
-          time: "",
-          season: "autumn",
-          bgClass: "bg-[#fffbeb]",
-          bgHex: "#fffbeb",
-          cardClass: "bg-white",
-          cardHex: "#ffffff",
-          borderClass: "border-orange-200",
-          borderHex: "#ffedd5",
-          primaryTextClass: "text-orange-950",
-          primaryTextHex: "#431407",
-          secondaryTextClass: "text-orange-800",
-          secondaryTextHex: "#9a3412",
-          accentClass: "text-orange-600",
-          accentHex: "#ea580c",
-          borderColor: "#ffedd5",
-          showDecorations: decorativeElements
-        };
-      } else {
-        // winter
-        return {
-          isLight: true,
-          mode: "light",
-          time: "",
-          season: "winter",
-          bgClass: "bg-[#f0f9ff]",
-          bgHex: "#f0f9ff",
-          cardClass: "bg-white",
-          cardHex: "#ffffff",
-          borderClass: "border-sky-200",
-          borderHex: "#bae6fd",
-          primaryTextClass: "text-sky-950",
-          primaryTextHex: "#082f49",
-          secondaryTextClass: "text-sky-800",
-          secondaryTextHex: "#0369a1",
-          accentClass: "text-sky-600",
-          accentHex: "#0284c7",
-          borderColor: "#bae6fd",
-          showDecorations: decorativeElements
-        };
-      }
-    }
-
-    return defaultDarkTheme;
   }, [settings]);
 
   // Active Game Session State
@@ -572,51 +443,89 @@ export default function App() {
     return shuffled;
   };
 
-  // Retrieve a completely randomized set of 10 questions, avoiding repeating previous ones
+  // Retrieve a weighted randomized set of 10 questions, prioritizing unseen & avoiding recent repetitions
   const getFreshQuestions = (gameId: string): any[] => {
     const fullPool = getQuestionsPool(gameId);
     if (fullPool.length === 0) return [];
 
-    const getQId = (q: any) => q.correct || q.sentence || q.word || "";
+    const getQId = (q: any) => q.id || q.correct || q.sentence || q.word || "";
 
-    // Retrieve already used questions for this game
+    // Retrieve already used questions history for this game
     const usedIds = usedQuestionsMap[gameId] || [];
 
-    // Filter to find unused ones
-    let available = fullPool.filter((q) => !usedIds.includes(getQId(q)));
+    // Calculate selection weights for each question in the pool
+    const weightedPool = fullPool.map((q) => {
+      const id = getQId(q);
+      const usedIndex = usedIds.lastIndexOf(id);
+      let weight = 100; // default for completely unseen questions
 
-    // If available questions are fewer than 10, reset used questions for this game
-    if (available.length < 10) {
-      available = fullPool;
-      setUsedQuestionsMap((prev) => ({
-        ...prev,
-        [gameId]: []
-      }));
-    }
-
-    // Shuffle the available pool
-    const shuffled = shuffleArray(available);
-
-    // Select 10 questions and shuffle multiple choice options for each question
-    const selected = shuffled.slice(0, 10).map((q) => {
-      const qAny = q as any;
-      if (qAny.options && Array.isArray(qAny.options)) {
-        return {
-          ...qAny,
-          options: shuffleArray(qAny.options)
-        };
+      if (usedIndex !== -1) {
+        const recencyDistance = usedIds.length - 1 - usedIndex; // 0 means used in the last session
+        if (recencyDistance < 15) {
+          weight = 1; // extremely recent, minimize selection chance
+        } else if (recencyDistance < 30) {
+          weight = 8;
+        } else {
+          weight = 25 + Math.min(35, recencyDistance - 30);
+        }
       }
-      return q;
+      return { question: q, weight };
     });
 
-    // Track the newly selected questions
-    const selectedIds = selected.map(getQId);
-    setUsedQuestionsMap((prev) => ({
-      ...prev,
-      [gameId]: [...(prev[gameId] || []), ...selectedIds]
-    }));
+    const selected: any[] = [];
+    const poolCopy = [...weightedPool];
 
-    return selected;
+    // Helper to select one item randomly by weight
+    const selectOneByWeight = (filterFn?: (q: any) => boolean) => {
+      const candidates = filterFn ? poolCopy.filter(item => filterFn(item.question)) : poolCopy;
+      const targetList = candidates.length > 0 ? candidates : poolCopy;
+
+      const totalWeight = targetList.reduce((sum, item) => sum + item.weight, 0);
+      if (totalWeight <= 0) return null;
+
+      let random = Math.random() * totalWeight;
+      for (let i = 0; i < targetList.length; i++) {
+        random -= targetList[i].weight;
+        if (random <= 0) {
+          const chosen = targetList[i];
+          const idx = poolCopy.indexOf(chosen);
+          if (idx !== -1) poolCopy.splice(idx, 1);
+          return chosen.question;
+        }
+      }
+      const fallback = poolCopy.pop();
+      return fallback ? fallback.question : null;
+    };
+
+    // Pick 10 questions attempting to mix difficulty levels (Easy, Medium, Hard)
+    const difficulties = ["Easy", "Medium", "Hard"];
+    for (let i = 0; i < 10 && poolCopy.length > 0; i++) {
+      const targetDiff = difficulties[i % 3];
+      const picked = selectOneByWeight((q) => q.difficulty === targetDiff) || selectOneByWeight();
+      if (picked) selected.push(picked);
+    }
+
+    // Process selected questions (e.g., shuffle multiple choice options)
+    const processed = selected.map((q) => {
+      const qAny = { ...q };
+      if (qAny.options && Array.isArray(qAny.options)) {
+        qAny.options = shuffleArray(qAny.options);
+      }
+      return qAny;
+    });
+
+    // Update usedQuestionsMap with newly selected question IDs (keep max 150 history items)
+    const newSelectedIds = processed.map(getQId);
+    setUsedQuestionsMap((prev) => {
+      const existing = prev[gameId] || [];
+      const updatedList = [...existing, ...newSelectedIds].slice(-150);
+      return {
+        ...prev,
+        [gameId]: updatedList
+      };
+    });
+
+    return processed;
   };
 
   const handleBuyStreakFreeze = () => {
@@ -1286,9 +1195,19 @@ export default function App() {
         updatedBadges.push("all_games_badge");
       }
 
+      // Calculate Coin rewards based on performance & accuracy
+      const baseCoins = correctCount * 2; // 2 coins per correct question
+      let accuracyBonus = 0;
+      if (accuracy >= 100) accuracyBonus = 20;
+      else if (accuracy >= 80) accuracyBonus = 10;
+      const streakCoinBonus = newStreak >= 3 ? 5 : 0;
+      const totalCoinsEarned = baseCoins + accuracyBonus + streakCoinBonus + 10; // +10 base session completion
+      const newCoins = (prev.coins ?? 250) + totalCoinsEarned;
+
       return {
         ...prev,
         points: newPoints + streakBonus,
+        coins: newCoins,
         streak: newStreak,
         lastPlayedDate: today,
         totalGamesCompleted: newGamesCompleted,
@@ -1383,57 +1302,98 @@ export default function App() {
     }
   };
 
+  const getEquippedBgStyle = () => {
+    const bgMap: Record<string, string> = {
+      default: "linear-gradient(135deg, #071426 0%, #0D1D38 100%)",
+      deep_space: "linear-gradient(135deg, #0B001A 0%, #1A0B2E 50%, #071426 100%)",
+      cyber_city: "linear-gradient(135deg, #051A2E 0%, #0F2D4A 50%, #1A0B2E 100%)",
+      ocean_depths: "linear-gradient(135deg, #021B2B 0%, #083344 50%, #051D2D 100%)",
+      forest: "linear-gradient(135deg, #022018 0%, #063A2B 50%, #071426 100%)",
+      volcanic: "linear-gradient(135deg, #1C0A00 0%, #381400 50%, #071426 100%)",
+      arctic: "linear-gradient(135deg, #052238 0%, #0C3C5E 50%, #071426 100%)",
+      galactic_cloud: "linear-gradient(135deg, #240029 0%, #470052 50%, #071426 100%)",
+      digital_library: "linear-gradient(135deg, #1F1100 0%, #3B2200 50%, #071426 100%)",
+      laboratory: "linear-gradient(135deg, #001A1F 0%, #003642 50%, #071426 100%)"
+    };
+    return playerStats.equippedBackground ? bgMap[playerStats.equippedBackground] : undefined;
+  };
+
   return (
-    <div className={`min-h-screen font-sans flex flex-col selection:bg-[#ffd700] selection:text-[#0a192f] transition-all duration-700 relative overflow-x-hidden ${currTheme.bgClass} ${currTheme.isLight ? "text-slate-900" : "text-white"}`}>
+    <div
+      style={{ background: getEquippedBgStyle() }}
+      className={`min-h-screen font-sans flex flex-col selection:bg-[#ffd700] selection:text-[#0a192f] transition-all duration-700 relative overflow-x-hidden ${currTheme.bgClass} ${currTheme.isLight ? "text-slate-900" : "text-white"}`}
+    >
       <SeasonalDecorations currTheme={currTheme} />
       
       {/* HEADER SECTION */}
-      <header className={`border-b shadow-lg sticky top-0 z-50 px-4 py-4 lg:px-8 transition-all duration-700 ${currTheme.isLight ? "bg-white/85 backdrop-blur-md border-slate-200" : "bg-[#0a192f]/90 backdrop-blur-md border-[#1d2d44]"}`}>
-        <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+      <header className="bg-[#0D1D38]/95 backdrop-blur-md border-b border-[#122744] sticky top-0 z-50 px-3 py-3 md:px-8 md:py-4 shadow-md">
+        <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center md:justify-between gap-3 md:gap-4">
           
-          {/* Logo & App Name (32-40px bold gold) */}
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-[#ffd700] rounded-xl flex items-center justify-center shadow-[0_4px_12px_rgba(255,215,0,0.25)] shrink-0">
-              <span className="text-[#0a192f] font-extrabold text-2xl">L</span>
+          {/* Top Row on Mobile: Logo & Notification Bell */}
+          <div className="flex items-center justify-between w-full md:w-auto">
+            {/* Logo & App Name - Preserved exactly */}
+            <div className="flex items-center gap-2.5 select-none">
+              <div className="w-9 h-9 md:w-10 md:h-10 bg-[#FFD400] rounded-xl flex items-center justify-center shadow-[0_4px_12px_rgba(255,212,0,0.25)] shrink-0">
+                <span className="text-[#071426] font-extrabold text-xl md:text-2xl">L</span>
+              </div>
+              <span className="text-2xl md:text-[32px] font-extrabold tracking-tight uppercase text-[#FFD400] leading-none">
+                Learning<span className="text-[#F5F7FA]">Games</span>
+              </span>
             </div>
-            <span className="text-[32px] font-extrabold tracking-tight uppercase text-[#ffd700] leading-none">
-              Learning<span className="text-white">Games</span>
-            </span>
+
+            {/* Mobile Notification Icon */}
+            <div className="relative flex items-center justify-center md:hidden p-2 bg-[#122744] rounded-xl border border-[#122744] text-[#8FA4C2]">
+              <Bell className="w-5 h-5" />
+              <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-[#FFD400] rounded-full animate-ping" />
+              <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-[#FFD400] rounded-full" />
+            </div>
           </div>
 
-          {/* Player Mini Stats */}
-          <div className="flex items-center space-x-4 md:space-x-8">
-            <div className="flex items-center space-x-2">
-              <span className="text-orange-500 text-xl animate-pulse">🔥</span>
-              <span className={`font-semibold transition-colors duration-300 text-sm ${currTheme.isLight ? "text-slate-600" : "text-[#8892b0]"}`}><span className={currTheme.isLight ? "text-slate-900 font-bold" : "text-white"}>{playerStats.streak}</span> Day Streak</span>
+          {/* Player Mini Stats Pills - Horizontal row on mobile */}
+          <div className="flex items-center justify-between md:justify-end gap-2 md:space-x-4 w-full md:w-auto overflow-x-auto no-scrollbar">
+            <div
+              onClick={() => setActiveTab("world")}
+              className="flex items-center gap-1.5 bg-[#071426] hover:bg-[#122744] px-3 py-1.5 rounded-xl border border-[#FFD400]/30 transition-all cursor-pointer shrink-0"
+              title="Open Rewards Shop"
+            >
+              <span className="text-sm">🔥</span>
+              <span className="font-bold text-xs text-[#F5F7FA] whitespace-nowrap">{playerStats.streak} Day Streak</span>
             </div>
-            <div className={`flex items-center space-x-2 border-l pl-4 md:pl-8 transition-colors duration-300 ${currTheme.isLight ? "border-slate-200" : "border-[#1d2d44]"}`}>
-              <div className="text-right">
-                <p className={`text-[10px] uppercase tracking-widest leading-none font-bold transition-colors duration-300 ${currTheme.isLight ? "text-slate-500" : "text-[#8892b0]"}`}>Level {levelInfo.level}</p>
-                <p className="text-sm font-bold text-[#ffd700]">{levelInfo.title}</p>
-              </div>
-              <div className="w-10 h-10 rounded-full border-2 border-[#ffd700] p-0.5 shadow-[0_0_8px_rgba(255,215,0,0.15)]">
-                <div className={`w-full h-full rounded-full flex items-center justify-center transition-colors duration-300 ${currTheme.isLight ? "bg-slate-100" : "bg-[#112240]"}`}>
-                  <span className="text-xs font-bold text-[#ffd700]">{playerStats.points}</span>
-                </div>
-              </div>
+
+            <div className="flex items-center gap-2 bg-[#FFD400] text-[#071426] px-3 py-1.5 rounded-xl font-extrabold text-xs shadow-[0_2px_8px_rgba(255,212,0,0.2)] shrink-0">
+              <span>Lv.{levelInfo.level}</span>
+              <span className="opacity-40">•</span>
+              <span>{playerStats.points} XP</span>
+            </div>
+
+            <div
+              onClick={() => setActiveTab("world")}
+              className="flex items-center gap-1.5 bg-[#122744] hover:bg-[#1c375c] px-3 py-1.5 rounded-xl border border-[#FFD400]/40 transition-all cursor-pointer shrink-0"
+              title="Open Rewards Shop"
+            >
+              <span className="text-sm">🪙</span>
+              <span className="font-extrabold text-xs text-[#FFD400] font-mono">{playerStats.coins ?? 375}</span>
+              <span className="text-xs text-[#FFD400] font-bold">+</span>
             </div>
           </div>
         </div>
 
-        {/* Navigation Tabs (Desktop/Tablet Only) */}
-        <div className={`max-w-7xl mx-auto mt-4 hidden md:flex items-center justify-start overflow-x-auto gap-2 no-scrollbar border-t pt-3 transition-colors duration-300 ${currTheme.isLight ? "border-slate-200" : "border-[#1d2d44]"}`}>
+        {/* Primary Navigation Tabs (Desktop/Tablet Only) */}
+        <div className="max-w-7xl mx-auto mt-4 hidden md:flex items-center justify-start overflow-x-auto gap-2 no-scrollbar border-t border-[#122744] pt-3">
           {[
-            { id: "games", label: "Games Arena", icon: Compass },
-            { id: "dashboard", label: "Progress Dashboard", icon: BarChart2 },
-            { id: "badges", label: "Badges Cabinet", icon: Award },
-            { id: "settings", label: "Settings", icon: Settings },
-            { id: "about", label: "About", icon: Info },
-            { id: "privacy", label: "Privacy Policy", icon: BookMarked },
-            { id: "contact", label: "Contact", icon: Mail }
+            { id: "games", label: "Game Arena", icon: Compass },
+            { id: "world", label: "Game World", icon: Trophy },
+            { id: "achievements", label: "Achievements", icon: Award },
+            { id: "settings", label: "Settings", icon: Settings }
           ].map((tab) => {
             const Icon = tab.icon;
-            const isSelected = activeTab === tab.id || (tab.id === "games" && activeTab === "active-game");
+            const isSelected =
+              activeTab === tab.id ||
+              (activeTab === "dashboard" && tab.id === "world") ||
+              (activeTab === "badges" && tab.id === "achievements") ||
+              (["about", "faq", "support", "privacy", "contact"].includes(activeTab) && tab.id === "settings") ||
+              (tab.id === "games" && activeTab === "active-game");
+
             return (
               <button
                 key={tab.id}
@@ -1441,12 +1401,10 @@ export default function App() {
                   setActiveTab(tab.id);
                   if (tab.id !== "games") setActiveGameId(null);
                 }}
-                className={`flex items-center gap-2 px-4 py-2.5 rounded-lg text-xs md:text-sm font-medium transition-all duration-300 whitespace-nowrap cursor-pointer ${
+                className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs md:text-sm font-extrabold transition-all duration-300 whitespace-nowrap cursor-pointer ${
                   isSelected
-                    ? "bg-[#ffd700] text-[#0a192f] font-bold shadow-[0_4px_0_0_#b8860b]"
-                    : currTheme.isLight
-                      ? "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
-                      : "text-[#8892b0] hover:text-white hover:bg-[#112240]"
+                    ? "bg-[#FFD400] text-[#071426] shadow-[0_4px_12px_rgba(255,212,0,0.25)]"
+                    : "text-[#8FA4C2] hover:text-[#F5F7FA] hover:bg-[#122744]"
                 }`}
               >
                 <Icon className="w-4 h-4" />
@@ -1458,7 +1416,7 @@ export default function App() {
       </header>
 
       {/* MAIN CONTAINER */}
-      <main className="flex-1 max-w-7xl w-full mx-auto p-4 md:p-6 lg:p-8 flex flex-col items-center justify-start">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 py-4 md:px-6 md:py-8 pb-28 md:pb-12 flex flex-col items-center justify-start">
         
         {/* SHARE TOAST NOTIFICATION */}
         <AnimatePresence>
@@ -1517,140 +1475,59 @@ export default function App() {
         
         {/* LEVEL PROGRESS BANNER */}
         {activeTab !== "active-game" && (
-          <div className="w-full bg-[#112240] rounded-xl border border-[#1d2d44] p-4 mb-6 md:mb-8 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-            <div className="flex-1">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-xs text-[#8892b0] font-mono">
-                  Level {levelInfo.level} Progress ({playerStats.points} pts)
-                </span>
-                <span className="text-xs font-bold text-[#ffd700]">
-                  {levelInfo.nextPointsNeeded > 0 ? `${levelInfo.nextPointsNeeded} more pts to Level ${levelInfo.level + 1}` : "MAX LEVEL REACHED 🏆"}
-                </span>
+          <div className="w-full bg-[#0D1D38] rounded-2xl border border-[#122744] p-4 md:p-6 mb-6 md:mb-8 flex flex-col gap-4 shadow-lg">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm md:text-base font-extrabold text-[#F5F7FA] flex items-center justify-between sm:justify-start gap-3">
+                  <span>Level {levelInfo.level} Progress</span>
+                  <span className="text-xs font-mono font-bold text-[#FFD400]">
+                    {playerStats.points} / {levelInfo.maxPoints || 601} XP
+                  </span>
+                </h3>
               </div>
-              <div className="w-full bg-[#0a192f] h-3 rounded-full overflow-hidden border border-[#1d2d44]">
+              <span className="text-xs font-bold text-[#FFD400]">
+                {levelInfo.nextPointsNeeded > 0
+                  ? `${levelInfo.nextPointsNeeded} more pts to Level ${levelInfo.level + 1}`
+                  : "MAX LEVEL REACHED 🏆"}
+              </span>
+            </div>
+
+            {/* Progress bar with percentage */}
+            <div className="w-full flex items-center gap-3">
+              <div className="flex-1 bg-[#071426] h-3.5 rounded-full overflow-hidden border border-[#122744]">
                 <motion.div
-                  className="bg-[#ffd700] h-full rounded-full"
+                  className="bg-[#FFD400] h-full rounded-full shadow-[0_0_8px_rgba(255,212,0,0.5)]"
                   initial={{ width: 0 }}
                   animate={{ width: `${levelInfo.progress}%` }}
                   transition={{ duration: 1 }}
                 />
               </div>
+              <span className="text-xs font-extrabold font-mono text-[#F5F7FA] shrink-0">
+                {levelInfo.progress}%
+              </span>
             </div>
-            <div className="text-left md:text-right bg-[#0a192f]/40 px-3 py-2 rounded-lg border border-[#1d2d44]/30">
-              <p className="text-[10px] text-[#8892b0] font-mono">Streak Starter Bonus</p>
-              <p className="text-xs text-orange-500 font-semibold flex items-center gap-1">
-                <Zap className="w-3.5 h-3.5 fill-orange-500" />
+
+            {/* Streak Starter Bonus Banner */}
+            <div className="bg-[#122744]/70 p-3 rounded-xl border border-[#122744] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2">
+                <Zap className="w-4 h-4 text-[#FFD400] fill-[#FFD400] shrink-0" />
+                <span className="font-bold text-[#F5F7FA]">Streak Starter Bonus</span>
+              </div>
+              <div className="text-left sm:text-right text-[#FFD400] font-bold text-xs">
                 3 days: +50 pts • 7 days: +100 pts
-              </p>
+              </div>
             </div>
           </div>
         )}
 
         <AnimatePresence mode="wait">
           {/* GAMES ARENA TAB */}
-          {activeTab === "games" && (
-            <motion.div
-              key="games-tab"
-              initial={{ opacity: 0, y: 15 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -15 }}
-              className="w-full"
-            >
-              <div className="mb-8">
-                <h2 className="font-display font-extrabold text-[28px] tracking-tight text-white mb-2">
-                  Interactive Learning Games
-                </h2>
-                <p className="text-base text-[#8892b0]">
-                  Select from 8 mini-games below to hone spelling, correct grammars, or test pronunciation. Complete games to unlock rewards!
-                </p>
-              </div>
-
-              {/* Games Grid - Responsive Layout */}
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {gamesList.map((game) => {
-                  const isPerfect = playerStats.skills[game.skillsKey] >= 90;
-                  const proficiency = playerStats.skills[game.skillsKey] || 0;
-
-                  // Difficulty badge rendering
-                  const getDifficultyBadge = (difficulty: string) => {
-                    switch (difficulty) {
-                      case "Easy":
-                        return <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#4ade80]/15 text-[#4ade80] border border-[#4ade80]/30">Easy 🟢</span>;
-                      case "Medium":
-                        return <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#fbbf24]/15 text-[#fbbf24] border border-[#fbbf24]/30">Medium 🟡</span>;
-                      case "Hard":
-                        return <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#f87171]/15 text-[#f87171] border border-[#f87171]/30">Hard 🔴</span>;
-                      case "Advanced":
-                        return <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#a78bfa]/15 text-[#a78bfa] border border-[#a78bfa]/30">Advanced 🟣</span>;
-                      default:
-                        return null;
-                    }
-                  };
-
-                  return (
-                    <div
-                      key={game.id}
-                      className="group bg-[#112240] rounded-xl border border-[#1d2d44] p-6 flex flex-col justify-between shadow-[0_4px_6px_rgba(0,0,0,0.2)] hover:scale-[1.02] hover:border-[#ffd700] hover:shadow-[0_8px_24px_rgba(255,215,0,0.05)] transition-all duration-300 relative overflow-hidden"
-                    >
-                      <div>
-                        {/* Title & Points row */}
-                        <div className="flex items-start justify-between gap-2 mb-3">
-                          <div className="flex items-center gap-2.5">
-                            <span className="text-2xl shrink-0 select-none">{game.iconEmoji}</span>
-                            <h3 className="font-display font-bold text-xl text-white group-hover:text-[#ffd700] transition-colors duration-300">
-                              {game.title}
-                            </h3>
-                          </div>
-                          <span className="text-sm font-bold text-[#ffd700] whitespace-nowrap bg-[#ffd700]/10 px-2.5 py-1 rounded-lg border border-[#ffd700]/20 flex items-center gap-1">
-                            ⭐ {game.pointsText}
-                          </span>
-                        </div>
-
-                        {/* Difficulty rating row */}
-                        <div className="mb-4 flex items-center justify-between">
-                          {getDifficultyBadge(game.difficulty)}
-                          {isPerfect && (
-                            <span className="text-[10px] bg-[#ffd700]/15 text-[#ffd700] font-bold px-2.5 py-1 rounded-full border border-[#ffd700]/30 flex items-center gap-0.5 animate-pulse">
-                              🏆 Perfect
-                            </span>
-                          )}
-                        </div>
-
-                        {/* Description */}
-                        <p className="text-[15px] text-[#8892b0] mb-5 leading-relaxed min-h-[44px]">
-                          {game.description}
-                        </p>
-
-                        {/* Progress Bar (Visual) */}
-                        <div className="mb-6">
-                          <div className="flex justify-between items-center text-xs mb-1.5 font-mono">
-                            <span className="text-[#8892b0]">{game.category} Accuracy</span>
-                            <span className="text-white font-bold">{proficiency}%</span>
-                          </div>
-                          <div className="w-full bg-[#0a192f] h-2.5 rounded-full overflow-hidden border border-[#1d2d44]">
-                            <div
-                              className="h-full bg-[#ffd700] rounded-full transition-all duration-500"
-                              style={{ width: `${proficiency}%` }}
-                            />
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Big, highly touchable gold button (min 48px / h-12) */}
-                      <button
-                        onClick={() => handleStartGame(game.id)}
-                        className="w-full h-12 bg-[#ffd700] text-[#0a192f] font-bold rounded-lg shadow-[0_4px_0_0_#b8860b] hover:scale-105 hover:translate-y-[2px] hover:shadow-[0_2px_0_0_#b8860b] active:scale-95 active:translate-y-[4px] active:shadow-none transition-all flex items-center justify-center gap-1.5 cursor-pointer text-base"
-                      >
-                        ▶ Play Now
-                      </button>
-
-                      {/* Ambient Glow */}
-                      <div className="absolute -bottom-10 -right-10 w-24 h-24 bg-yellow-400/5 rounded-full blur-2xl group-hover:bg-yellow-400/10 transition-colors duration-300 pointer-events-none" />
-                    </div>
-                  );
-                })}
-              </div>
-            </motion.div>
+          {(activeTab === "games" || (activeTab === "active-game" && !activeGameId)) && (
+            <GameArena
+              gamesList={gamesList}
+              playerStats={playerStats}
+              onStartGame={handleStartGame}
+            />
           )}
 
           {/* ACTIVE GAME PLAY SESSION */}
@@ -2328,681 +2205,77 @@ export default function App() {
             </motion.div>
           )}
 
-          {/* PROGRESS DASHBOARD TAB */}
-          {activeTab === "dashboard" && (
-            <motion.div
-              key="dashboard-tab"
-              initial={{ opacity: 0, y: 15 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -15 }}
-              className="w-full space-y-8"
-            >
-              {/* PRIMARY VISUAL DASHBOARD PANEL */}
-              <div className="bg-[#112240] p-6 md:p-8 rounded-[2rem] border border-[#1d2d44] shadow-2xl relative overflow-hidden">
-                <div className="absolute top-0 right-0 w-32 h-32 bg-[#ffd700]/5 rounded-full blur-3xl pointer-events-none" />
-                
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-                  {/* Left: Level Details & Progress */}
-                  <div className="flex-1 space-y-4">
-                    <div className="flex items-center gap-3">
-                      <span className="text-4xl">🏆</span>
-                      <div>
-                        <h3 className="text-2xl font-extrabold text-white font-display">
-                          Level {levelInfo.level} - "{levelInfo.title}"
-                        </h3>
-                        <p className="text-xs text-[#8892b0] uppercase tracking-wider font-mono">
-                          Linguistic Rank Status
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Progress bar matching mockup */}
-                    <div className="space-y-1.5">
-                      <div className="w-full bg-[#0a192f] h-4 rounded-full overflow-hidden border border-[#1d2d44]">
-                        <div
-                          className="bg-[#ffd700] h-full rounded-full transition-all duration-1000"
-                          style={{ width: `${levelInfo.progress}%` }}
-                        />
-                      </div>
-                      <div className="flex justify-between items-center text-sm font-mono text-white font-bold">
-                        <span>{levelInfo.progress}% Completed</span>
-                        <span className="text-[#ffd700]">
-                          {playerStats.points} / {levelInfo.maxPoints} pts
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Right: Streak status & Streak Freeze */}
-                  <div className="flex flex-col sm:flex-row md:flex-col gap-4">
-                    <div className="bg-[#0a192f] p-5 rounded-2xl border border-[#1d2d44] text-center shrink-0 flex flex-col items-center justify-center min-w-[220px]">
-                      <span className="text-4xl animate-bounce mb-1">🔥</span>
-                      <h4 className="text-lg font-bold text-white font-display">
-                        {playerStats.streak}-Day Streak!
-                      </h4>
-                      <p className="text-xs text-orange-400 font-semibold mt-1 font-mono">
-                        +50 streak bonus pts active
-                      </p>
-                    </div>
-
-                    <div className="bg-[#0a192f] p-5 rounded-2xl border border-[#1d2d44] text-center shrink-0 flex flex-col items-center justify-center min-w-[220px] relative overflow-hidden">
-                      <div className="absolute top-[-20%] right-[-10%] text-6xl opacity-10 select-none pointer-events-none text-sky-400">❄️</div>
-                      <span className="text-4xl mb-1">❄️</span>
-                      <h4 className="text-base font-bold text-white font-display">
-                        Streak Freeze
-                      </h4>
-                      <p className="text-xs text-sky-400 font-extrabold mt-1 font-mono">
-                        Available Freezes: {playerStats.streakFreezes || 0}
-                      </p>
-                      
-                      {purchaseFeedback ? (
-                        <p className={`text-[10px] mt-3 font-bold px-2.5 py-1.5 rounded-lg w-full text-center ${
-                          purchaseFeedback.includes("Successfully") ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20" : "bg-red-500/10 text-red-400 border border-red-500/20"
-                        }`}>
-                          {purchaseFeedback}
-                        </p>
-                      ) : (
-                        <button
-                          onClick={handleBuyStreakFreeze}
-                          className="mt-3 w-full py-2 px-3 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs transition-all flex items-center justify-center gap-1 cursor-pointer shadow-[0_3px_0_0_#0284c7] hover:translate-y-[1px] hover:shadow-[0_2px_0_0_#0284c7] active:translate-y-[3px] active:shadow-none"
-                        >
-                          Buy 1 ❄️ (200 pts)
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Stats Overview Counters */}
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                {[
-                  { label: "Points Earned", val: `${playerStats.points} pts`, desc: "Total XP across all tracks", icon: Trophy, color: "text-[#ffd700]" },
-                  { label: "Learning Streak", val: `${playerStats.streak} Days`, desc: "Daily streak active", icon: Flame, color: "text-orange-500" },
-                  { label: "Games Completed", val: playerStats.totalGamesCompleted, desc: "Successfully completed quizzes", icon: Compass, color: "text-blue-400" },
-                  { label: "Time Dedicated", val: `${playerStats.timeSpentHours} Hours`, desc: "Total practice duration", icon: Clock, color: "text-emerald-400" }
-                ].map((stat, i) => {
-                  const Icon = stat.icon;
-                  return (
-                    <div key={i} className="bg-[#112240] p-5 rounded-2xl border border-[#1d2d44] flex items-start gap-4">
-                      <div className="p-2.5 bg-[#0a192f] rounded-xl border border-[#1d2d44] shrink-0">
-                        <Icon className={`w-5 h-5 ${stat.color}`} />
-                      </div>
-                      <div>
-                        <p className="text-[#8892b0] text-[10px] font-mono uppercase tracking-wider">{stat.label}</p>
-                        <p className="text-lg font-bold text-white mt-0.5 font-display">{stat.val}</p>
-                        <p className="text-[10px] text-slate-400 mt-0.5 leading-tight">{stat.desc}</p>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Skills Tracking & Academic Evaluation */}
-              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                
-                {/* Horizontal progress graphs */}
-                <div className="lg:col-span-2 bg-[#112240] p-6 rounded-2xl border border-[#1d2d44]">
-                  <h3 className="font-display font-bold text-lg text-white mb-5 flex items-center gap-2">
-                    <BarChart2 className="w-5 h-5 text-[#ffd700]" /> 📊 Skill Proficiency
-                  </h3>
-                  
-                  <div className="space-y-4">
-                    {[
-                      { label: "Spelling Accuracy", val: playerStats.skills.spelling, game: "Word Fixer", color: "bg-[#4ade80]" },
-                      { label: "Grammar Accuracy", val: playerStats.skills.grammar, game: "Sentence Surgeon", color: "bg-[#4ade80]" },
-                      { label: "Vocabulary Accuracy", val: playerStats.skills.vocabulary, game: "Word Builder", color: "bg-[#4ade80]" },
-                      { label: "Word Order Structure", val: playerStats.skills.wordOrder, game: "Mix & Match", color: "bg-[#4ade80]" },
-                      { label: "Error Detection Proficiency", val: playerStats.skills.errorDetection, game: "Error Hunter", color: "bg-[#4ade80]" },
-                      { label: "Pronunciation & Phonetics", val: playerStats.skills.pronunciation, game: "Word Mispronunciation", color: "bg-[#4ade80]" },
-                      { label: "Topic Storm Vocabulary", val: playerStats.skills.topicVocabulary, game: "Word Storm", color: "bg-[#4ade80]" },
-                      { label: "Deep Semantic Vocabulary", val: playerStats.skills.deepVocabulary, game: "Word Master", color: "bg-[#4ade80]" }
-                    ].map((skill, i) => (
-                      <div key={i} className="space-y-1.5">
-                        <div className="flex items-center justify-between text-xs font-semibold">
-                          <span className="text-slate-200">{skill.label} <span className="text-[10px] text-[#8892b0] font-normal">({skill.game})</span></span>
-                          <span className="text-white font-mono font-bold">{skill.val}%</span>
-                        </div>
-                        <div className="w-full bg-[#0a192f] h-2.5 rounded-full overflow-hidden border border-[#1d2d44]">
-                          <motion.div
-                             className={`${skill.color} h-full rounded-full`}
-                             initial={{ width: 0 }}
-                             animate={{ width: `${skill.val}%` }}
-                             transition={{ duration: 1, delay: i * 0.05 }}
-                          />
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Strengths & Weaknesses Advice card */}
-                <div className="bg-[#112240] p-6 rounded-2xl border border-[#1d2d44] flex flex-col justify-between">
-                  <div>
-                    <h3 className="font-display font-bold text-lg text-white mb-5">
-                      Academic Evaluation
-                    </h3>
-
-                    <div className="space-y-5">
-                      {/* Strength Card */}
-                      <div className="bg-[#0a192f]/50 p-4 rounded-xl border border-[#1d2d44]">
-                        <span className="text-[10px] bg-emerald-500/15 text-emerald-400 font-bold px-2.5 py-1 rounded-full font-mono uppercase tracking-wider">
-                          Key Strength
-                        </span>
-                        <h4 className="font-bold text-sm text-white mt-2.5 font-display">
-                          {playerStats.skills.spelling >= 80 ? "Visual Spelling & Patterns" : "Collocational Context"}
-                        </h4>
-                        <p className="text-xs text-slate-400 mt-1.5 leading-relaxed">
-                          Your visual pattern association makes learning spelling-rules and contextual word usage effortless!
-                        </p>
-                      </div>
-
-                      {/* Weakness Card */}
-                      <div className="bg-[#0a192f]/50 p-4 rounded-xl border border-[#1d2d44]">
-                        <span className="text-[10px] bg-rose-500/15 text-rose-400 font-bold px-2.5 py-1 rounded-full font-mono uppercase tracking-wider">
-                          Needs practice
-                        </span>
-                        <h4 className="font-bold text-sm text-white mt-2.5 font-display">
-                          {playerStats.skills.grammar < 75 ? "Active Syntax & Subject Verbs" : "Deep Advanced Vocabulary"}
-                        </h4>
-                        <p className="text-xs text-slate-400 mt-1.5 leading-relaxed">
-                          Analyzing structural sentence breakdowns or complex meanings requires closer attention. Play Sentence Surgeon!
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="mt-6 border-t border-[#1d2d44] pt-5">
-                    <button 
-                      onClick={() => {
-                        setActiveTab("games");
-                        setActiveGameId("Sentence Surgeon");
-                      }}
-                      className="text-sm text-[#ffd700] font-bold flex items-center gap-1.5 hover:underline cursor-pointer"
-                    >
-                      Recommended next activity <ArrowRight className="w-4 h-4 text-[#ffd700]" />
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </motion.div>
+          {/* GAME WORLD TAB */}
+          {(activeTab === "world" || activeTab === "dashboard") && (
+            <GameWorld
+              playerStats={playerStats}
+              levelInfo={levelInfo}
+              onUpdateStats={setPlayerStats}
+            />
           )}
 
-          {/* BADGES CABINET TAB */}
-          {activeTab === "badges" && (
-            <motion.div
-              key="badges-tab"
-              initial={{ opacity: 0, y: 15 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -15 }}
-              className="w-full space-y-8"
-            >
-              <div className="mb-6">
-                <h2 className="font-display font-extrabold text-[28px] tracking-tight text-white mb-2">
-                  🏅 Achievements & Badges
-                </h2>
-                <p className="text-base text-[#8892b0]">
-                  Track your milestones. Complete mini-games with 80%+ accuracy, sustain your streak, or master vocabulary lists to unlock exclusive badges.
-                </p>
-              </div>
-
-              {/* 3-Column Grid for Badges */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6">
-                {badgesList.map((badge) => {
-                  const isUnlocked = playerStats.badges.includes(badge.id);
-                  
-                  // Map badge ID to emoji icon
-                  const getBadgeEmoji = (id: string) => {
-                    switch (id) {
-                      case "first_steps": return "🏅";
-                      case "spelling_star": return "⭐";
-                      case "grammar_guru": return "🎯";
-                      case "vocabulary_victor": return "📚";
-                      case "word_order_wizard": return "🧩";
-                      case "error_hunter": return "🔍";
-                      case "pronunciation_pro": return "🗣️";
-                      case "word_master_badge": return "👑";
-                      case "word_storm_badge": return "🌪️";
-                      case "streak_starter": return "🔥";
-                      case "streak_pro": return "⚡";
-                      case "streak_legend": return "🏆";
-                      case "all_games_badge": return "🏅";
-                      default: return "🏅";
-                    }
-                  };
-
-                  return (
-                    <div
-                      key={badge.id}
-                      className={`p-6 rounded-2xl border text-center flex flex-col items-center justify-between transition-all duration-300 relative group overflow-hidden ${
-                        isUnlocked
-                          ? "bg-[#112240] border-[#ffd700]/30 text-white shadow-lg hover:scale-[1.02] hover:shadow-[0_8px_24px_rgba(255,215,0,0.04)]"
-                          : "bg-[#0a192f]/40 border-[#1d2d44] text-slate-500 opacity-40 grayscale"
-                      }`}
-                      style={{ minHeight: "190px" }}
-                    >
-                      <div className="mb-4">
-                        <div className={`w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-3 text-3xl border ${
-                          isUnlocked
-                            ? "bg-[#ffd700]/15 border-[#ffd700]/40 text-[#ffd700]"
-                            : "bg-slate-800/40 border-[#1d2d44] text-slate-600"
-                        }`}>
-                          {getBadgeEmoji(badge.id)}
-                        </div>
-                        <h4 className={`text-lg font-bold font-display ${isUnlocked ? "text-[#ffd700]" : "text-slate-400"}`}>
-                          {badge.title}
-                        </h4>
-                      </div>
-                      <div>
-                        <p className="text-sm text-slate-300 leading-relaxed font-sans">
-                          {isUnlocked ? badge.description : `Unlock: ${badge.requirement}`}
-                        </p>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </motion.div>
+          {/* ACHIEVEMENTS TAB */}
+          {(activeTab === "achievements" || activeTab === "badges") && (
+            <AchievementsView
+              playerStats={playerStats}
+              badgesList={badgesList}
+            />
           )}
 
-          {/* ABOUT PAGE TAB */}
-          {activeTab === "about" && (
-            <motion.div
-              key="about-tab"
-              initial={{ opacity: 0, y: 15 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -15 }}
-              className="w-full max-w-3xl text-left bg-[#112240] rounded-[2rem] border border-[#1d2d44] p-8 md:p-12 space-y-6 shadow-2xl"
-            >
-              <h2 className="font-display font-bold text-2xl md:text-3xl tracking-tight text-white border-b border-[#1d2d44] pb-4 flex items-center gap-2">
-                <Sparkles className="w-6 h-6 text-[#ffd700]" /> About Learning Games App
-              </h2>
-
-              <div className="space-y-4 text-[#8892b0] leading-relaxed text-sm">
-                <div>
-                  <h3 className="text-white font-semibold font-display mb-1 text-base">What is this?</h3>
-                  <p>
-                    Learning Games App is an offline-first, highly educational ecosystem centering on 8 bespoke English mini-games. This playground was designed to challenge spelling accuracy, identify and operate on grammar faults, expand structural vocabulary, and fine-tune syllable breakdowns.
-                  </p>
-                </div>
-
-                <div>
-                  <h3 className="text-white font-semibold font-display mb-1 text-base">Why was it built?</h3>
-                  <p>
-                    Traditional grammar reviews are dry and uninspiring. By combining gamification rules (experience milestones, diagnostic badges, learning streaks) with Gemini AI's dynamic explanation system, users receive constructive, fun reasoning instantly after making spelling or syntax errors.
-                  </p>
-                </div>
-
-                <div>
-                  <h3 className="text-white font-semibold font-display mb-1 text-base">Who built it?</h3>
-                  <p>
-                    Created by <span className="text-[#ffd700] font-bold font-mono">Abdushukur</span> — an innovative developer and educator who believes in breaking geographical and mechanical barriers to high-quality learning, making English mastery accessible to everyone.
-                  </p>
-                </div>
-
-                <div className="bg-[#0a192f] rounded-2xl p-6 border border-[#1d2d44] grid grid-cols-2 gap-4 text-xs font-mono">
-                  <div>
-                    <span className="text-[#ffd700] block mb-1 uppercase tracking-widest">Architecture</span>
-                    React 19 • Express • Node.js
-                  </div>
-                  <div>
-                    <span className="text-[#ffd700] block mb-1 uppercase tracking-widest">AI Engine</span>
-                    Gemini 3.5 Flash (via SDK)
-                  </div>
-                  <div>
-                    <span className="text-[#ffd700] block mb-1 uppercase tracking-widest">Release Version</span>
-                    v1.0 (July 2026)
-                  </div>
-                  <div>
-                    <span className="text-[#ffd700] block mb-1 uppercase tracking-widest">Developer</span>
-                    © 2026 Abdushukur
-                  </div>
-                </div>
-              </div>
-            </motion.div>
-          )}
-
-          {/* PRIVACY POLICY TAB */}
-          {activeTab === "privacy" && (
-            <motion.div
-              key="privacy-tab"
-              initial={{ opacity: 0, y: 15 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -15 }}
-              className="w-full max-w-3xl text-left bg-[#112240] rounded-[2rem] border border-[#1d2d44] p-8 md:p-12 space-y-6 shadow-2xl"
-            >
-              <h2 className="font-display font-bold text-2xl md:text-3xl tracking-tight text-white border-b border-[#1d2d44] pb-4">
-                Privacy Policy
-              </h2>
-
-              <div className="space-y-4 text-[#8892b0] leading-relaxed text-sm">
-                <div>
-                  <h3 className="text-white font-semibold font-display mb-1 text-base">What Data We Process</h3>
-                  <p>
-                    We value security above all. We do NOT collect, harvest, or sell personal identifiers or metadata. Game session progress, high scores, earned badges, and custom streak tallies are stored strictly inside your local web browser's storage cache (localStorage) and never leave your machine.
-                  </p>
-                </div>
-
-                <div>
-                  <h3 className="text-white font-semibold font-display mb-1 text-base">How We Use Your Data</h3>
-                  <p>
-                    To generate the grammar explanations, spelling tips, and Word Storm grading, spelling inputs or sentential rewrites are transmitted securely to our server which proxies them to Gemini AI. The AI reviews context structure to generate feedback but does not permanently save, memorize, or distribute your queries.
-                  </p>
-                </div>
-
-                <div>
-                  <h3 className="text-white font-semibold font-display mb-1 text-base">Your Data Rights</h3>
-                  <p>
-                    Because we do not store personal profiles, there are no databases containing your details. You can erase all stats, high-scores, and badges instantly by clearing your browser cache.
-                  </p>
-                </div>
-
-                <div className="border-t border-[#1d2d44] pt-4 mt-4 text-xs font-mono text-slate-400">
-                  <p>Contact Officer: <span className="text-[#ffd700]">abdushukur@email.com</span></p>
-                  <p className="mt-1">Last Updated: July 2026</p>
-                </div>
-              </div>
-            </motion.div>
-          )}
-
-          {/* CONTACT PAGE TAB */}
-          {activeTab === "contact" && (
-            <motion.div
-              key="contact-tab"
-              initial={{ opacity: 0, y: 15 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -15 }}
-              className="w-full max-w-3xl text-left bg-[#112240] rounded-[2rem] border border-[#1d2d44] p-8 md:p-12 shadow-2xl"
-            >
-              <h2 className="font-display font-bold text-2xl md:text-3xl tracking-tight text-white border-b border-[#1d2d44] pb-4 mb-6">
-                Contact & Support
-              </h2>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                
-                {/* Contact information details */}
-                <div className="space-y-6">
-                  <div>
-                    <h3 className="text-white font-semibold font-display mb-2 text-base">Get in Touch</h3>
-                    <p className="text-sm text-[#8892b0] leading-relaxed">
-                      Have educational feedback, found a grammatical edgecase, or want to integrate more gamified modules? We would love to hear from you!
-                    </p>
-                  </div>
-
-                  <div className="space-y-3">
-                    <div className="flex items-center gap-3 text-sm text-[#8892b0]">
-                      <Mail className="w-5 h-5 text-[#ffd700]" />
-                      <div>
-                        <p className="text-slate-400 text-xs font-mono">Email Address</p>
-                        <a href="mailto:abdushukur@email.com" className="text-white font-semibold hover:text-[#ffd700]">
-                          abdushukur@email.com
-                        </a>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-3 text-sm text-[#8892b0]">
-                      <Github className="w-5 h-5 text-[#ffd700]" />
-                      <div>
-                        <p className="text-slate-400 text-xs font-mono">Open Source</p>
-                        <a href="https://github.com" target="_blank" rel="noreferrer" className="text-white font-semibold hover:text-[#ffd700]">
-                          github.com/abdushukur
-                        </a>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-3 text-sm text-[#8892b0]">
-                      <Linkedin className="w-5 h-5 text-[#ffd700]" />
-                      <div>
-                        <p className="text-slate-400 text-xs font-mono">Professional Network</p>
-                        <a href="https://linkedin.com" target="_blank" rel="noreferrer" className="text-white font-semibold hover:text-[#ffd700]">
-                          linkedin.com/in/abdushukur
-                        </a>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="bg-[#0a192f] p-4 rounded-xl border border-[#1d2d44] text-xs text-[#8892b0] leading-relaxed">
-                    <span className="text-[#ffd700] font-bold block mb-1">⚡ Expected Response</span>
-                    We usually respond to feedback and collaborative requests within 24 to 48 hours.
-                  </div>
-                </div>
-
-                {/* Interactive Feedback Form */}
-                <div className="bg-[#0a192f] p-6 rounded-2xl border border-[#1d2d44]">
-                  <h3 className="font-display font-semibold text-white mb-4 text-sm flex items-center gap-2">
-                    <MessageSquare className="w-4 h-4 text-[#ffd700]" /> Submit feedback
-                  </h3>
-
-                  <form onSubmit={handleContactSubmit} className="space-y-4">
-                    <div>
-                      <label className="text-xs text-slate-400 font-mono block mb-1.5">Your Name</label>
-                      <input
-                        type="text"
-                        required
-                        value={contactMessage.name}
-                        onChange={(e) => setContactMessage({ ...contactMessage, name: e.target.value })}
-                        placeholder="Abdushukur"
-                        className="w-full bg-[#112240] border border-[#1d2d44] rounded-lg px-3.5 py-2 text-xs focus:outline-none focus:border-[#ffd700] text-white placeholder-slate-500 font-mono"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="text-xs text-slate-400 font-mono block mb-1.5">Email Address</label>
-                      <input
-                        type="email"
-                        required
-                        value={contactMessage.email}
-                        onChange={(e) => setContactMessage({ ...contactMessage, email: e.target.value })}
-                        placeholder="example@mail.com"
-                        className="w-full bg-[#112240] border border-[#1d2d44] rounded-lg px-3.5 py-2 text-xs focus:outline-none focus:border-[#ffd700] text-white placeholder-slate-500 font-mono"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="text-xs text-slate-400 font-mono block mb-1.5">Detailed Message</label>
-                      <textarea
-                        required
-                        rows={4}
-                        value={contactMessage.msg}
-                        onChange={(e) => setContactMessage({ ...contactMessage, msg: e.target.value })}
-                        placeholder="I found a spell rule edge case in Word Fixer..."
-                        className="w-full bg-[#112240] border border-[#1d2d44] rounded-lg p-3 text-xs focus:outline-none focus:border-[#ffd700] text-white placeholder-slate-500 resize-none font-mono"
-                      />
-                    </div>
-
-                    <button
-                      type="submit"
-                      className="w-full bg-[#ffd700] hover:bg-[#ffe033] text-[#0a192f] font-bold py-3.5 rounded-xl text-sm transition-all cursor-pointer shadow-[0_4px_0_0_#b8860b] hover:translate-y-[2px] hover:shadow-[0_2px_0_0_#b8860b] active:translate-y-[4px] active:shadow-none"
-                    >
-                      Submit To Developer
-                    </button>
-                  </form>
-
-                  <AnimatePresence>
-                    {contactSubmitted && (
-                      <motion.div
-                        initial={{ opacity: 0, y: 10 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0 }}
-                        className="mt-3 p-3 bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 rounded-lg text-xs text-center"
-                      >
-                        Message sent successfully to Abdushukur! Thank you! 💌
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </div>
-
-              </div>
-            </motion.div>
-          )}
-
-          {/* SETTINGS PAGE TAB */}
-          {activeTab === "settings" && (
-            <motion.div
-              key="settings-tab"
-              initial={{ opacity: 0, y: 15 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -15 }}
-              className={`w-full max-w-3xl text-left rounded-[2rem] border p-8 md:p-12 space-y-8 shadow-2xl transition-all duration-500 ${currTheme.cardClass} ${currTheme.borderClass}`}
-            >
-              <h2 className={`font-display font-bold text-2xl md:text-3xl tracking-tight border-b pb-4 flex items-center gap-3 transition-colors duration-300 ${currTheme.primaryTextClass} ${currTheme.isLight ? "border-slate-200" : "border-[#1d2d44]"}`}>
-                <Settings className="w-6 h-6 text-[#ffd700] animate-spin" style={{ animationDuration: '6s' }} />
-                Theming & Personalization
-              </h2>
-
-              <p className={`text-sm leading-relaxed ${currTheme.secondaryTextClass}`}>
-                Customize your educational environment. Dynamic Time and Seasonal theming adjust the background, accent highlights, and decorative elements to harmonize with your current environment, creating an inspiring and stress-free space.
-              </p>
-
-              {/* Toggles List */}
-              <div className="space-y-6">
-                
-                {/* Switch 1: Time-Based Theming */}
-                <div className={`flex items-center justify-between p-4 rounded-2xl border transition-all duration-300 ${currTheme.isLight ? "bg-slate-50/50 border-slate-100" : "bg-[#0a192f]/40 border-[#1d2d44]/50"}`}>
-                  <div className="space-y-1 pr-4">
-                    <h3 className={`text-sm font-semibold font-display flex items-center gap-2 ${currTheme.primaryTextClass}`}>
-                      <span>🌓</span> Time-Based Colors
-                    </h3>
-                    <p className={`text-xs ${currTheme.secondaryTextClass}`}>
-                      Changes theme background and accents to soft colors corresponding to Morning (6 AM - 12 PM), Afternoon (12 PM - 6 PM), and Night (6 PM - 6 AM).
-                    </p>
-                  </div>
-                  <button
-                    id="toggle-time-theming"
-                    onClick={() => setSettings((p: any) => ({ ...p, timeTheming: !p.timeTheming }))}
-                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${settings.timeTheming ? "bg-[#ffd700]" : currTheme.isLight ? "bg-slate-200" : "bg-slate-700"}`}
-                  >
-                    <span className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${settings.timeTheming ? "translate-x-5" : "translate-x-0"}`} />
-                  </button>
-                </div>
-
-                {/* Switch 2: Seasonal Theming */}
-                <div className={`flex items-center justify-between p-4 rounded-2xl border transition-all duration-300 ${currTheme.isLight ? "bg-slate-50/50 border-slate-100" : "bg-[#0a192f]/40 border-[#1d2d44]/50"}`}>
-                  <div className="space-y-1 pr-4">
-                    <h3 className={`text-sm font-semibold font-display flex items-center gap-2 ${currTheme.primaryTextClass}`}>
-                      <span>🌸</span> Seasonal Environment
-                    </h3>
-                    <p className={`text-xs ${currTheme.secondaryTextClass}`}>
-                      Synchronizes background tones with Spring (emerald), Summer (golden amber), Autumn (warm rust), and Winter (frosty sky-blue).
-                    </p>
-                  </div>
-                  <button
-                    id="toggle-seasonal-theming"
-                    onClick={() => setSettings((p: any) => ({ ...p, seasonalTheming: !p.seasonalTheming }))}
-                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${settings.seasonalTheming ? "bg-[#ffd700]" : currTheme.isLight ? "bg-slate-200" : "bg-slate-700"}`}
-                  >
-                    <span className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${settings.seasonalTheming ? "translate-x-5" : "translate-x-0"}`} />
-                  </button>
-                </div>
-
-                {/* Switch 3: Decorative Particles */}
-                <div className={`flex items-center justify-between p-4 rounded-2xl border transition-all duration-300 ${currTheme.isLight ? "bg-slate-50/50 border-slate-100" : "bg-[#0a192f]/40 border-[#1d2d44]/50"}`}>
-                  <div className="space-y-1 pr-4">
-                    <h3 className={`text-sm font-semibold font-display flex items-center gap-2 ${currTheme.primaryTextClass}`}>
-                      <span>✨</span> Ambient Particle Animations
-                    </h3>
-                    <p className={`text-xs ${currTheme.secondaryTextClass}`}>
-                      Enable lightweight decorative elements (falling cherry blossoms, sunrays, rustling autumn leaves, or floating snowflakes). All animations are performance-optimized, non-interactive, and run at low opacity.
-                    </p>
-                  </div>
-                  <button
-                    id="toggle-decorative-elements"
-                    onClick={() => setSettings((p: any) => ({ ...p, decorativeElements: !p.decorativeElements }))}
-                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${settings.decorativeElements ? "bg-[#ffd700]" : currTheme.isLight ? "bg-slate-200" : "bg-slate-700"}`}
-                  >
-                    <span className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${settings.decorativeElements ? "translate-x-5" : "translate-x-0"}`} />
-                  </button>
-                </div>
-
-                {/* Switch 4: Force Classic Dark Mode */}
-                <div className={`flex items-center justify-between p-4 rounded-2xl border transition-all duration-300 ${currTheme.isLight ? "bg-slate-50/50 border-slate-100" : "bg-[#0a192f]/40 border-[#1d2d44]/50"}`}>
-                  <div className="space-y-1 pr-4">
-                    <h3 className={`text-sm font-semibold font-display flex items-center gap-2 ${currTheme.primaryTextClass}`}>
-                      <span>🌌</span> Force Classic Midnight Dark
-                    </h3>
-                    <p className={`text-xs ${currTheme.secondaryTextClass}`}>
-                      Bypasses both Time-Based and Seasonal features, restoring the app to its original, highly focused dark blue & gold theme. Best for late-night intensive learning or high-contrast lovers.
-                    </p>
-                  </div>
-                  <button
-                    id="toggle-dark-mode"
-                    onClick={() => setSettings((p: any) => ({ ...p, darkMode: !p.darkMode }))}
-                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${settings.darkMode ? "bg-[#ffd700]" : currTheme.isLight ? "bg-slate-200" : "bg-slate-700"}`}
-                  >
-                    <span className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${settings.darkMode ? "translate-x-5" : "translate-x-0"}`} />
-                  </button>
-                </div>
-
-              </div>
-
-              {/* Status & Diagnostic Panel */}
-              <div className={`p-6 rounded-2xl border text-xs space-y-3 transition-colors duration-300 ${currTheme.isLight ? "bg-slate-50 border-slate-200" : "bg-[#0a192f] border-[#1d2d44]"}`}>
-                <h4 className={`font-mono uppercase tracking-widest font-bold flex items-center gap-2 ${currTheme.isLight ? "text-slate-800" : "text-white"}`}>
-                  <span>⚙️</span> Environmental Diagnostic Panel
-                </h4>
-                
-                <div className="grid grid-cols-2 gap-4 font-mono">
-                  <div>
-                    <span className={`block text-[10px] uppercase ${currTheme.secondaryTextClass}`}>Detected Season</span>
-                    <span className={`font-semibold capitalize flex items-center gap-1.5 mt-0.5 ${currTheme.isLight ? "text-slate-800" : "text-white"}`}>
-                      {currTheme.season === "spring" && "🌸 Spring (Emerald)"}
-                      {currTheme.season === "summer" && "☀️ Summer (Golden)"}
-                      {currTheme.season === "autumn" && "🍁 Autumn (Warm rust)"}
-                      {currTheme.season === "winter" && "❄️ Winter (Frosty)"}
-                    </span>
-                  </div>
-                  <div>
-                    <span className={`block text-[10px] uppercase ${currTheme.secondaryTextClass}`}>Detected Time</span>
-                    <span className={`font-semibold capitalize flex items-center gap-1.5 mt-0.5 ${currTheme.isLight ? "text-slate-800" : "text-white"}`}>
-                      {currTheme.time === "morning" && "🌅 Morning (Soft gold)"}
-                      {currTheme.time === "afternoon" && "☀️ Afternoon (Sky blue)"}
-                      {currTheme.time === "night" && "🌙 Night (Midnight Navy)"}
-                      {!currTheme.time && "✨ Custom season only"}
-                    </span>
-                  </div>
-                  <div>
-                    <span className={`block text-[10px] uppercase ${currTheme.secondaryTextClass}`}>Aesthetic Mode</span>
-                    <span className={`font-semibold capitalize mt-0.5 block ${currTheme.isLight ? "text-slate-800" : "text-white"}`}>
-                      {currTheme.isLight ? "🌞 Soft Light Mode" : "🌙 Deep Dark Mode"}
-                    </span>
-                  </div>
-                  <div>
-                    <span className={`block text-[10px] uppercase ${currTheme.secondaryTextClass}`}>Active Background</span>
-                    <span className={`font-semibold mt-0.5 block font-mono ${currTheme.isLight ? "text-slate-800" : "text-white"}`}>
-                      {currTheme.bgHex}
-                    </span>
-                  </div>
-                </div>
-
-                <div className={`border-t pt-3 mt-1 flex items-center justify-between text-[11px] ${currTheme.isLight ? "border-slate-200" : "border-[#1d2d44]/60"}`}>
-                  <span className={`${currTheme.secondaryTextClass}`}>
-                    All selections are instantly saved to your browser's Local Storage cache.
-                  </span>
-                  <span className="text-[#ffd700] font-bold font-mono">
-                    STATUS: OK
-                  </span>
-                </div>
-              </div>
-
-            </motion.div>
+          {/* SETTINGS & INFORMATION TAB */}
+          {(activeTab === "settings" || ["about", "faq", "support", "privacy", "contact"].includes(activeTab)) && (
+            <SettingsView
+              settings={settings}
+              setSettings={setSettings}
+              activeSubTab={["about", "faq", "support", "privacy", "contact"].includes(activeTab) ? activeTab : settingsSubTab}
+              setActiveSubTab={(sub) => {
+                setSettingsSubTab(sub);
+                setActiveTab("settings");
+              }}
+              onResetData={handleResetData}
+            />
           )}
         </AnimatePresence>
       </main>
 
       {/* FOOTER */}
-      <footer className={`border-t py-6 px-4 text-center mt-12 transition-all duration-700 ${currTheme.isLight ? "border-slate-200 bg-white/40" : "border-[#112240] bg-[#0a192f]/50"} ${activeTab !== "active-game" ? "mb-16 md:mb-0" : ""}`}>
+      <footer className="border-t border-[#122744] bg-[#0D1D38]/50 py-6 px-4 text-center mt-12 transition-all duration-300">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
           
-          {/* Quick links */}
+          {/* Quick links targeting Settings sub-tabs */}
           <div className="flex flex-wrap gap-4">
-            <button onClick={() => setActiveTab("about")} className={`hover:text-yellow-500 transition-colors ${currTheme.isLight ? "text-slate-600 font-medium" : "text-[#8892b0]"}`}>About</button>
-            <span className={currTheme.isLight ? "text-slate-300" : "text-[#112240]"}>•</span>
-            <button onClick={() => setActiveTab("privacy")} className={`hover:text-yellow-500 transition-colors ${currTheme.isLight ? "text-slate-600 font-medium" : "text-[#8892b0]"}`}>Privacy Policy</button>
-            <span className={currTheme.isLight ? "text-slate-300" : "text-[#112240]"}>•</span>
-            <button onClick={() => setActiveTab("contact")} className={`hover:text-yellow-500 transition-colors ${currTheme.isLight ? "text-slate-600 font-medium" : "text-[#8892b0]"}`}>Contact Support</button>
+            <button
+              onClick={() => {
+                setActiveTab("settings");
+                setSettingsSubTab("about");
+              }}
+              className="hover:text-[#FFD400] transition-colors text-[#8FA4C2] font-medium cursor-pointer"
+            >
+              About
+            </button>
+            <span className="text-[#122744]">•</span>
+            <button
+              onClick={() => {
+                setActiveTab("settings");
+                setSettingsSubTab("privacy");
+              }}
+              className="hover:text-[#FFD400] transition-colors text-[#8FA4C2] font-medium cursor-pointer"
+            >
+              Privacy Policy
+            </button>
+            <span className="text-[#122744]">•</span>
+            <button
+              onClick={() => {
+                setActiveTab("settings");
+                setSettingsSubTab("support");
+              }}
+              className="hover:text-[#FFD400] transition-colors text-[#8FA4C2] font-medium cursor-pointer"
+            >
+              Contact Support
+            </button>
           </div>
 
-          <div className={`font-mono ${currTheme.isLight ? "text-slate-500" : "text-[#8892b0]"}`}>
+          <div className="font-mono text-[#8FA4C2]">
             © 2026 Abdushukur • Designed with pride in React & Gemini AI
           </div>
         </div>
@@ -3010,14 +2283,21 @@ export default function App() {
 
       {/* MOBILE BOTTOM FIXED NAVIGATION BAR */}
       {activeTab !== "active-game" && (
-        <nav className="fixed bottom-0 left-0 right-0 h-16 bg-[#112240] border-t border-[#1d2d44] z-50 flex md:hidden items-center justify-around px-2 shadow-[0_-8px_24px_rgba(0,0,0,0.4)]">
+        <nav className="fixed bottom-0 left-0 right-0 h-16 bg-[#0D1D38]/95 backdrop-blur-md border-t border-[#122744] z-50 grid grid-cols-4 items-center md:hidden shadow-[0_-8px_24px_rgba(0,0,0,0.5)]">
           {[
-            { id: "games", label: "Games", icon: "🏠" },
-            { id: "dashboard", label: "Progress", icon: "📊" },
-            { id: "badges", label: "Badges", icon: "🏅" },
-            { id: "settings", label: "Settings", icon: "⚙️" }
+            { id: "games", label: "GAME", icon: Compass },
+            { id: "world", label: "GAME WORLD", icon: Trophy },
+            { id: "achievements", label: "ACHIEVEMENTS", icon: Award },
+            { id: "settings", label: "SETTINGS", icon: Settings }
           ].map((tab) => {
-            const isActive = activeTab === tab.id || (tab.id === "games" && activeTab === "active-game");
+            const Icon = tab.icon;
+            const isSelected =
+              activeTab === tab.id ||
+              (activeTab === "dashboard" && tab.id === "world") ||
+              (activeTab === "badges" && tab.id === "achievements") ||
+              (["about", "faq", "support", "privacy", "contact"].includes(activeTab) && tab.id === "settings") ||
+              (tab.id === "games" && activeTab === "active-game");
+
             return (
               <button
                 key={tab.id}
@@ -3025,13 +2305,15 @@ export default function App() {
                   setActiveTab(tab.id);
                   if (tab.id !== "games") setActiveGameId(null);
                 }}
-                className={`flex flex-col items-center justify-center w-16 h-14 rounded-xl transition-all duration-300 gap-1 cursor-pointer ${
-                  isActive ? "text-[#ffd700] scale-105" : "text-[#8892b0] hover:text-white"
+                className={`flex flex-col items-center justify-center h-full w-full py-1 rounded-none transition-all duration-300 gap-1 cursor-pointer select-none ${
+                  isSelected ? "text-[#FFD400]" : "text-[#8FA4C2] hover:text-[#F5F7FA]"
                 }`}
                 style={{ minHeight: "48px" }}
               >
-                <span className="text-xl leading-none">{tab.icon}</span>
-                <span className="text-[10px] font-bold uppercase tracking-wider">{tab.label}</span>
+                <Icon className={`w-5 h-5 transition-transform ${isSelected ? "text-[#FFD400] scale-110" : "text-[#8FA4C2]"}`} />
+                <span className={`text-[10px] font-extrabold uppercase tracking-wider ${isSelected ? "text-[#FFD400]" : "text-[#8FA4C2]"}`}>
+                  {tab.label}
+                </span>
               </button>
             );
           })}
