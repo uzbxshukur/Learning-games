@@ -1,6 +1,0 @@
-{
-  "name": "Learning Games App",
-  "description": "An educational app with 8 fun mini-games to learn English through spelling, grammar, vocabulary, pronunciation, and more.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}
